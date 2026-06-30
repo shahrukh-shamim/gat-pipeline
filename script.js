@@ -3,7 +3,8 @@
 // and fill in the asset paths below.
 const THEMES = {
   default: {
-    hero: "url('assets/aws-github-demo.png')",
+    hero: "url('assets/banner-image.png')",
+    heroMobile: "url('assets/banner-image-mobile.png')",
     background: "none",
     backgroundColor: "#f5f5f5",
   },
@@ -20,6 +21,7 @@ function applyTheme(themeKey) {
   document.documentElement.style.setProperty("--bg-image", theme.background);
   document.documentElement.style.setProperty("--bg-color", theme.backgroundColor);
   document.documentElement.style.setProperty("--hero-image", theme.hero || "none");
+  document.documentElement.style.setProperty("--hero-image-mobile", theme.heroMobile || "none");
 }
 
 document.addEventListener("DOMContentLoaded", () => {

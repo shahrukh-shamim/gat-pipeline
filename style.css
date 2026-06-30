@@ -32,3 +32,13 @@ body {
   transition: background-image 0.4s ease;
 }
 
+@media (max-width: 600px) {
+  .hero {
+    aspect-ratio: auto;
+    height: 100vh;
+    height: 100dvh;
+    background-image: var(--hero-image-mobile, var(--hero-image, none));
+    background-size: cover;
+  }
+}
+
