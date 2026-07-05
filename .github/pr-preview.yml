@@ -1,11 +1,16 @@
 name: PR Preview Deploy (AWS)
 
 # Handles PR open/push/close for the AWS leg of the pipeline.
-# Ticket code is extracted from the branch name (expects "gat-NNN" somewhere
-# in it, case-insensitive). Each PR gets deployed under its own S3 prefix
-# and is reachable at https://<ticket>.motabarlabs.com once the CloudFront
-# Function (cloudfront-function/host-router.js) is associated with the
-# distribution.
+#
+# Branch naming convention: the branch name must start with the Trello
+# card's number, and separately contain a "gat-NNN" ticket code anywhere
+# in the name. The two are independent - e.g.:
+#   "1-feature/gat-844-some-bullshit"
+#     -> card number: 1        (used to comment on the exact Trello card)
+#     -> ticket code: gat-844  (used for the S3 prefix / preview subdomain)
+#
+# Reachable at https://gat-844.motabarlabs.com once the CloudFront Function
+# (cloudfront-function/host-router.js) is associated with the distribution.
 
 on:
   pull_request:
@@ -22,30 +27,38 @@ env:
   DOMAIN_ROOT: motabarlabs.com
 
 jobs:
-  # Extract ticket code from branch name
-  # For example, if the branch name is "feature/gat-1234-add-login", the ticket code will be "gat-1234".
-  # for example, if the branch name is "feature/GAT-5678-fix-bug", the ticket code will be "gat-5678".
-  # for example, if the branch name is gat-9012, the ticket code will be "gat-9012".
-  # for example, if the branch name is gat-001,gat-002, the ticket code will be "gat-001" (the first match).
-  # if no ticket code is found, the job will fail with an error message.
   extract-ticket:
     runs-on: ubuntu-latest
     outputs:
       ticket: ${{ steps.extract.outputs.ticket }}
       card_number: ${{ steps.extract.outputs.card_number }}
     steps:
-      - name: Extract ticket code from branch name
+      - name: Extract card number and ticket code from branch name
         id: extract
         run: |
           BRANCH="${{ github.head_ref }}"
+
+          # Card number must be at the very start of the branch name.
+          # e.g. "1-feature/gat-844-some-bullshit" -> card number "1"
+          CARD_NUMBER=$(echo "$BRANCH" | grep -oE '^[0-9]+' || true)
+
+          # Ticket code (gat-NNN) can appear anywhere in the branch name.
+          # e.g. "1-feature/gat-844-some-bullshit" -> ticket "gat-844"
           TICKET=$(echo "$BRANCH" | grep -oiE 'gat-[0-9]+' | head -1 | tr '[:upper:]' '[:lower:]')
-          CARD_NUMBER=$(echo "$BRANCH" | grep -oE 'gat-[0-9]+' | head -1 | sed 's/gat-//')
+
+          if [ -z "$CARD_NUMBER" ]; then
+            echo "::error::Branch name must start with the Trello card number, e.g. '1-feature/gat-844-x'. Got: $BRANCH"
+            exit 1
+          fi
+
           if [ -z "$TICKET" ]; then
             echo "::error::No ticket code (gat-NNN) found in branch name: $BRANCH"
             exit 1
           fi
-          echo "ticket=$TICKET" >> "$GITHUB_OUTPUT"
+
           echo "card_number=$CARD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "ticket=$TICKET" >> "$GITHUB_OUTPUT"
+
   deploy-preview:
     if: github.event.action != 'closed'
     needs: extract-ticket
@@ -65,13 +78,7 @@ jobs:
             --delete \
             --exclude ".git/*" \
             --exclude ".github/*"
-      # Invalidate CloudFront path for this preview
-      # This is necessary because CloudFront caches content, and we want to ensure that the latest version of the preview is served.
-      # The invalidation path is set to the ticket prefix, so that only the preview for this ticket is invalidated.
-      # This applies to both the initial deployment and any subsequent updates to the preview, as well as when the PR is closed and the preview is removed.
-      # Welcome back Copilot, missed you :) . 
-      # Nothing to see here, just a friendly reminder that you are awesome and appreciated. Keep up the great work!
-      # thanks copilot
+
       - name: Invalidate CloudFront path for this preview
         run: |
           aws cloudfront create-invalidation \
@@ -82,10 +89,12 @@ jobs:
         env:
           TRELLO_KEY: ${{ secrets.TRELLO_API_KEY }}
           TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+          TRELLO_BOARD_ID: ${{ secrets.TRELLO_BOARD_ID }}
         run: |
           TICKET="${{ needs.extract-ticket.outputs.ticket }}"
+          CARD_NUMBER="${{ needs.extract-ticket.outputs.card_number }}"
           bash .github/scripts/trello-comment.sh \
-            "$TICKET" \
+            "$CARD_NUMBER" \
             "Preview deployed: https://${TICKET}.${{ env.DOMAIN_ROOT }}"
 
   cleanup-preview:
@@ -103,10 +112,6 @@ jobs:
         run: |
           aws s3 rm "s3://${{ env.S3_BUCKET }}/${{ needs.extract-ticket.outputs.ticket }}/" --recursive
 
-      # Invalidate CloudFront path for this preview
-      # This is necessary because CloudFront caches content, and we want to ensure that the latest version of the preview is served.
-      # The invalidation path is set to the ticket prefix, so that only the preview for this ticket is invalidated.
-      # This applies to both the initial deployment and any subsequent updates to the preview, as well as when the PR is closed and the preview is removed.
       - name: Invalidate CloudFront path
         run: |
           aws cloudfront create-invalidation \
@@ -117,6 +122,7 @@ jobs:
         env:
           TRELLO_KEY: ${{ secrets.TRELLO_API_KEY }}
           TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+          TRELLO_BOARD_ID: ${{ secrets.TRELLO_BOARD_ID }}
         run: |
           TICKET="${{ needs.extract-ticket.outputs.ticket }}"
           CARD_NUMBER="${{ needs.extract-ticket.outputs.card_number }}"
