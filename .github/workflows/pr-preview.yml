@@ -72,6 +72,11 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Fetch platform banner image from S3
+        run: |
+          aws s3 cp "s3://${{ env.S3_BUCKET }}/pipeline-assets/aws/banner-image.png" assets/banner-image.png
+          aws s3 cp "s3://${{ env.S3_BUCKET }}/pipeline-assets/aws/banner-image-mobile.png" assets/banner-image-mobile.png
+
       - name: Sync build output to S3 preview prefix
         run: |
           aws s3 sync . "s3://${{ env.S3_BUCKET }}/${{ needs.extract-ticket.outputs.ticket }}/" \
