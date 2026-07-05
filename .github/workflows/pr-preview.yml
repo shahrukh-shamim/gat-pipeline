@@ -15,7 +15,7 @@ name: PR Preview Deploy (AWS)
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    branches: [main]
+    branches: [master]
 
 permissions:
   id-token: write
