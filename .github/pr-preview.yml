@@ -32,18 +32,20 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       ticket: ${{ steps.extract.outputs.ticket }}
+      card_number: ${{ steps.extract.outputs.card_number }}
     steps:
       - name: Extract ticket code from branch name
         id: extract
         run: |
           BRANCH="${{ github.head_ref }}"
           TICKET=$(echo "$BRANCH" | grep -oiE 'gat-[0-9]+' | head -1 | tr '[:upper:]' '[:lower:]')
+          CARD_NUMBER=$(echo "$BRANCH" | grep -oE 'gat-[0-9]+' | head -1 | sed 's/gat-//')
           if [ -z "$TICKET" ]; then
             echo "::error::No ticket code (gat-NNN) found in branch name: $BRANCH"
             exit 1
           fi
           echo "ticket=$TICKET" >> "$GITHUB_OUTPUT"
-
+          echo "card_number=$CARD_NUMBER" >> "$GITHUB_OUTPUT"
   deploy-preview:
     if: github.event.action != 'closed'
     needs: extract-ticket
@@ -117,9 +119,10 @@ jobs:
           TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
         run: |
           TICKET="${{ needs.extract-ticket.outputs.ticket }}"
+          CARD_NUMBER="${{ needs.extract-ticket.outputs.card_number }}"
           if [ "${{ github.event.pull_request.merged }}" = "true" ]; then
             MSG="PR merged. Preview environment for ${TICKET} torn down."
           else
             MSG="PR closed without merge. Preview environment for ${TICKET} torn down."
           fi
-          bash .github/scripts/trello-comment.sh "$TICKET" "$MSG"
+          bash .github/scripts/trello-comment.sh "$CARD_NUMBER" "$MSG"
