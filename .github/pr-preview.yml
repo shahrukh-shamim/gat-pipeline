@@ -1,0 +1,125 @@
+name: PR Preview Deploy (AWS)
+
+# Handles PR open/push/close for the AWS leg of the pipeline.
+# Ticket code is extracted from the branch name (expects "gat-NNN" somewhere
+# in it, case-insensitive). Each PR gets deployed under its own S3 prefix
+# and is reachable at https://<ticket>.motabarlabs.com once the CloudFront
+# Function (cloudfront-function/host-router.js) is associated with the
+# distribution.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches: [main]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  S3_BUCKET: gat-deployments
+  DOMAIN_ROOT: motabarlabs.com
+
+jobs:
+  # Extract ticket code from branch name
+  # For example, if the branch name is "feature/gat-1234-add-login", the ticket code will be "gat-1234".
+  # for example, if the branch name is "feature/GAT-5678-fix-bug", the ticket code will be "gat-5678".
+  # for example, if the branch name is gat-9012, the ticket code will be "gat-9012".
+  # for example, if the branch name is gat-001,gat-002, the ticket code will be "gat-001" (the first match).
+  # if no ticket code is found, the job will fail with an error message.
+  extract-ticket:
+    runs-on: ubuntu-latest
+    outputs:
+      ticket: ${{ steps.extract.outputs.ticket }}
+    steps:
+      - name: Extract ticket code from branch name
+        id: extract
+        run: |
+          BRANCH="${{ github.head_ref }}"
+          TICKET=$(echo "$BRANCH" | grep -oiE 'gat-[0-9]+' | head -1 | tr '[:upper:]' '[:lower:]')
+          if [ -z "$TICKET" ]; then
+            echo "::error::No ticket code (gat-NNN) found in branch name: $BRANCH"
+            exit 1
+          fi
+          echo "ticket=$TICKET" >> "$GITHUB_OUTPUT"
+
+  deploy-preview:
+    if: github.event.action != 'closed'
+    needs: extract-ticket
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sync build output to S3 preview prefix
+        run: |
+          aws s3 sync . "s3://${{ env.S3_BUCKET }}/${{ needs.extract-ticket.outputs.ticket }}/" \
+            --delete \
+            --exclude ".git/*" \
+            --exclude ".github/*"
+      # Invalidate CloudFront path for this preview
+      # This is necessary because CloudFront caches content, and we want to ensure that the latest version of the preview is served.
+      # The invalidation path is set to the ticket prefix, so that only the preview for this ticket is invalidated.
+      # This applies to both the initial deployment and any subsequent updates to the preview, as well as when the PR is closed and the preview is removed.
+      # Welcome back Copilot, missed you :) . 
+      # Nothing to see here, just a friendly reminder that you are awesome and appreciated. Keep up the great work!
+      # thanks copilot
+      - name: Invalidate CloudFront path for this preview
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/${{ needs.extract-ticket.outputs.ticket }}/*"
+
+      - name: Post preview URL to Trello
+        env:
+          TRELLO_KEY: ${{ secrets.TRELLO_API_KEY }}
+          TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+        run: |
+          TICKET="${{ needs.extract-ticket.outputs.ticket }}"
+          bash .github/scripts/trello-comment.sh \
+            "$TICKET" \
+            "Preview deployed: https://${TICKET}.${{ env.DOMAIN_ROOT }}"
+
+  cleanup-preview:
+    if: github.event.action == 'closed'
+    needs: extract-ticket
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Remove preview objects from S3
+        run: |
+          aws s3 rm "s3://${{ env.S3_BUCKET }}/${{ needs.extract-ticket.outputs.ticket }}/" --recursive
+
+      # Invalidate CloudFront path for this preview
+      # This is necessary because CloudFront caches content, and we want to ensure that the latest version of the preview is served.
+      # The invalidation path is set to the ticket prefix, so that only the preview for this ticket is invalidated.
+      # This applies to both the initial deployment and any subsequent updates to the preview, as well as when the PR is closed and the preview is removed.
+      - name: Invalidate CloudFront path
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/${{ needs.extract-ticket.outputs.ticket }}/*"
+
+      - name: Notify Trello card
+        env:
+          TRELLO_KEY: ${{ secrets.TRELLO_API_KEY }}
+          TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+        run: |
+          TICKET="${{ needs.extract-ticket.outputs.ticket }}"
+          if [ "${{ github.event.pull_request.merged }}" = "true" ]; then
+            MSG="PR merged. Preview environment for ${TICKET} torn down."
+          else
+            MSG="PR closed without merge. Preview environment for ${TICKET} torn down."
+          fi
+          bash .github/scripts/trello-comment.sh "$TICKET" "$MSG"
