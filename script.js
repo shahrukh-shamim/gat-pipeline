@@ -1,29 +1,29 @@
-// Placeholder config for background swap logic.
-// Replace `resolveTheme()` with real logic (time of day, route, user pref, etc.)
-// and fill in the asset paths below.
-const THEMES = {
-  default: {
-    hero: "url('assets/banner-image.png')",
-    heroMobile: "url('assets/banner-image-mobile.png')",
-    background: "none",
-    backgroundColor: "#f5f5f5",
-  },
-  // example: alt: { hero: "url('assets/hero-alt.jpg')", background: "url('assets/bg-alt.jpg')", backgroundColor: "#0a0a0a" },
-};
+// Banner images (assets/banner-image.png, assets/banner-image-mobile.png)
+// and card metadata (assets/meta.json) are written by the pipeline's
+// workflow at build/deploy time - see .github/workflows/pr-preview.yml.
+// This script just wires that build-time data into the page.
 
-function resolveTheme() {
-  // TODO: decide which theme key to use
-  return "default";
-}
+document.addEventListener("DOMContentLoaded", async () => {
+  document.documentElement.style.setProperty("--hero-image", "url('assets/banner-image.png')");
+  document.documentElement.style.setProperty("--hero-image-mobile", "url('assets/banner-image-mobile.png')");
 
-function applyTheme(themeKey) {
-  const theme = THEMES[themeKey] || THEMES.default;
-  document.documentElement.style.setProperty("--bg-image", theme.background);
-  document.documentElement.style.setProperty("--bg-color", theme.backgroundColor);
-  document.documentElement.style.setProperty("--hero-image", theme.hero || "none");
-  document.documentElement.style.setProperty("--hero-image-mobile", theme.heroMobile || "none");
-}
+  const descriptionEl = document.getElementById("hero-description");
+  const baseTitle = document.title;
 
-document.addEventListener("DOMContentLoaded", () => {
-  applyTheme(resolveTheme());
+  try {
+    const response = await fetch("assets/meta.json", { cache: "no-store" });
+    if (!response.ok) throw new Error("meta.json not found");
+    const meta = await response.json();
+
+    if (meta.ticket) {
+      document.title = `${meta.ticket} | ${baseTitle}`;
+    }
+    if (descriptionEl) {
+      descriptionEl.textContent = meta.description || "";
+    }
+  } catch (err) {
+    // No meta.json present (e.g. viewing locally without a pipeline run) -
+    // fail silently, page still renders fine without it.
+    console.warn("Could not load card metadata:", err);
+  }
 });
