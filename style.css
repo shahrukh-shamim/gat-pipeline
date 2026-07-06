@@ -25,11 +25,25 @@ body {
 .hero {
   width: 100%;
   aspect-ratio: 16 / 9;
+  position: relative;
   background-image: var(--hero-image, none);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
   transition: background-image 0.4s ease;
+}
+
+.hero-description {
+  position: absolute;
+  bottom: 1.5rem;
+  left: 1.5rem;
+  right: 1.5rem;
+  color: #ffffff;
+  font-size: 1.1rem;
+  line-height: 1.5;
+  max-width: 600px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  z-index: 1;
 }
 
 @media (max-width: 600px) {
@@ -39,6 +53,13 @@ body {
     height: 100dvh;
     background-image: var(--hero-image-mobile, var(--hero-image, none));
     background-size: cover;
+  }
+
+  .hero-description {
+    bottom: 2rem;
+    left: 1rem;
+    right: 1rem;
+    font-size: 1rem;
   }
 }
 
