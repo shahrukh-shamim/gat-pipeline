@@ -77,6 +77,17 @@ jobs:
           aws s3 cp "s3://${{ env.S3_BUCKET }}/pipeline-assets/aws/banner-image.png" assets/banner-image.png
           aws s3 cp "s3://${{ env.S3_BUCKET }}/pipeline-assets/aws/banner-image-mobile.png" assets/banner-image-mobile.png
 
+      - name: Fetch Trello card metadata
+        env:
+          TRELLO_KEY: ${{ secrets.TRELLO_API_KEY }}
+          TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+          TRELLO_BOARD_ID: ${{ secrets.TRELLO_BOARD_ID }}
+        run: |
+          bash .github/scripts/trello-fetch-meta.sh \
+            "${{ needs.extract-ticket.outputs.card_number }}" \
+            "${{ needs.extract-ticket.outputs.ticket }}" \
+            "assets/meta.json"
+
       - name: Sync build output to S3 preview prefix
         run: |
           aws s3 sync . "s3://${{ env.S3_BUCKET }}/${{ needs.extract-ticket.outputs.ticket }}/" \
@@ -101,6 +112,25 @@ jobs:
           bash .github/scripts/trello-comment.sh \
             "$CARD_NUMBER" \
             "Preview deployed: https://${TICKET}.${{ env.DOMAIN_ROOT }}"
+
+      - name: Post commit message to Trello card
+        env:
+          TRELLO_KEY: ${{ secrets.TRELLO_API_KEY }}
+          TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+          TRELLO_BOARD_ID: ${{ secrets.TRELLO_BOARD_ID }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TICKET="${{ needs.extract-ticket.outputs.ticket }}"
+          CARD_NUMBER="${{ needs.extract-ticket.outputs.card_number }}"
+          COMMIT_SHA="${{ github.event.pull_request.head.sha }}"
+
+          COMMIT_MESSAGE=$(curl -s -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${COMMIT_SHA}" \
+            | python3 -c "import json, sys; print(json.load(sys.stdin)['commit']['message'].splitlines()[0])")
+
+          bash .github/scripts/trello-comment.sh \
+            "$CARD_NUMBER" \
+            "Changes pushed to ${TICKET}: ${COMMIT_MESSAGE} (${COMMIT_SHA:0:7}) by @${{ github.actor }}."
 
   cleanup-preview:
     if: github.event.action == 'closed'
