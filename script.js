@@ -8,6 +8,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.documentElement.style.setProperty("--hero-image-mobile", "url('assets/banner-image-mobile.png')");
 
   const descriptionEl = document.getElementById("hero-description");
+  const yearEl = document.getElementById("year");
   const baseTitle = document.title;
 
   try {
@@ -20,6 +21,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (descriptionEl) {
       descriptionEl.textContent = meta.description || "";
+    }
+    if (yearEl) {
+      yearEl.textContent = new Date().getFullYear();
     }
   } catch (err) {
     // No meta.json present (e.g. viewing locally without a pipeline run) -
