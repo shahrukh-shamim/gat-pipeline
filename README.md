@@ -22,7 +22,7 @@ This repo is a working reference for the parts of a deployment pipeline that are
 
 ```mermaid
 flowchart LR
-    A[Trello card<br/>Gat-7 Say hello to CICD] --> B[Branch<br/>gat-7-hello-cicd]
+    A[Trello card<br/>Gat-7 Say hello to CICD] --> B[Branch<br/>7-gat-7-hello-cicd]
     B --> C[Open Pull Request]
     C --> D[GitHub Actions<br/>PR preview workflow]
     D -->|OIDC assume-role| E[AWS IAM Role]
@@ -43,24 +43,26 @@ The pipeline ties a Trello card, a branch, and a preview environment together th
 
 > Example: `Gat-7 Say hello to CICD`
 
-**2. Branch off `master`**, using the card's number as the prefix so the branch maps back to the card:
+**2. Branch off `master`**, leading with the card's number so the branch maps back to the card:
 
 ```
-gat-<number>-<short-description>
+<number>-gat-<number>-<short-description>
 ```
 
-> Example: `gat-7-hello-cicd`
+The pipeline reads two things from the branch name: the **leading number** (the card number) and the **`gat-<number>` code** (the ticket). By convention both equal the Trello card's number.
+
+> Example: `7-gat-7-hello-cicd`
 
 ```bash
 git checkout master
 git pull
-git checkout -b gat-7-hello-cicd
+git checkout -b 7-gat-7-hello-cicd
 ```
 
 **3. Push the branch and open a Pull Request.** Direct pushes to `master` are blocked by branch protection — this is intentional. Changes reach `master` **only** by merging a PR:
 
 ```bash
-git push origin gat-7-hello-cicd
+git push origin 7-gat-7-hello-cicd
 # then open the PR on GitHub
 ```
 
