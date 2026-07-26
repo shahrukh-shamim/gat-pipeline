@@ -5,7 +5,7 @@ name: PR Preview Deploy (AWS)
 # Branch naming convention: the branch name must start with the Trello
 # card's number, and separately contain a "gat-NNN" ticket code anywhere
 # in the name. The two are independent - e.g.:
-#   "1-feature/gat-844-some-bullshit"
+#   "1-feature/gat-844-some-feature"
 #     -> card number: 1        (used to comment on the exact Trello card)
 #     -> ticket code: gat-844  (used for the S3 prefix / preview subdomain)
 #
@@ -39,11 +39,11 @@ jobs:
           BRANCH="${{ github.head_ref }}"
 
           # Card number must be at the very start of the branch name.
-          # e.g. "1-feature/gat-844-some-bullshit" -> card number "1"
+          # e.g. "1-feature/gat-844-some-feature" -> card number "1"
           CARD_NUMBER=$(echo "$BRANCH" | grep -oE '^[0-9]+' || true)
 
           # Ticket code (gat-NNN) can appear anywhere in the branch name.
-          # e.g. "1-feature/gat-844-some-bullshit" -> ticket "gat-844"
+          # e.g. "1-feature/gat-844-some-feature" -> ticket "gat-844"
           TICKET=$(echo "$BRANCH" | grep -oiE 'gat-[0-9]+' | head -1 | tr '[:upper:]' '[:lower:]')
 
           if [ -z "$CARD_NUMBER" ]; then
