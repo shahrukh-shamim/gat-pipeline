@@ -5,7 +5,7 @@ name: PR Preview Deploy (AWS)
 # Branch naming convention: the branch name must start with the Trello
 # card's number, and separately contain a "gat-NNN" ticket code anywhere
 # in the name. The two are independent - e.g.:
-#   "1-feature/gat-844-some-bullshit"
+#   "1-feature/gat-844-some-feature"
 #     -> card number: 1        (used to comment on the exact Trello card)
 #     -> ticket code: gat-844  (used for the S3 prefix / preview subdomain)
 #
